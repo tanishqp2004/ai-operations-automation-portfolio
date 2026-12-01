@@ -28,7 +28,6 @@ export default function AnalyticsOverview({
   const dateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit"
   }).format(date);
-  const today = dateKey(new Date());
   const chartDays = Array.from({ length: 7 }, (_, index) => {
     const date = new Date();
     date.setDate(date.getDate() - (6 - index));
