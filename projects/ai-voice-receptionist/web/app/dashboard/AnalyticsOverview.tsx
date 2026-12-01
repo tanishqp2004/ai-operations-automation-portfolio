@@ -3,7 +3,7 @@
 type AnalyticsAppointment = {
   starts_at: string;
   status: string;
-  services: { name: string } | null;
+  services: { name: string }[] | null;
 };
 
 function percent(value: number, total: number) {
@@ -43,7 +43,7 @@ export default function AnalyticsOverview({
   const maxDaily = Math.max(1, ...chartDays.map((day) => day.count));
   const services = new Map<string, number>();
   for (const appointment of appointments) {
-    const name = appointment.services?.name || "Unassigned service";
+    const name = appointment.services?.[0]?.name || "Unassigned service";
     services.set(name, (services.get(name) || 0) + 1);
   }
   const popular = [...services.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
