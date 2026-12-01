@@ -11,7 +11,7 @@ import HoursEditor from "./HoursEditor";
 import { signOut } from "@/app/auth/actions";
 import { cookies } from "next/headers";
 
-export default async function Dashboard({ searchParams }: { searchParams: Promise<{error?:string;booked?:string;deleted?:string}> }) {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{error?:string;booked?:string;rescheduled?:string;deleted?:string}> }) {
   const q = await searchParams;
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
