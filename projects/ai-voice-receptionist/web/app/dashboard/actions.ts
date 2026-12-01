@@ -323,6 +323,87 @@ export async function updateAppointment(formData: FormData) {
   if (error) throw new Error(error.message);
   revalidatePath("/dashboard");
 }
+export async function saveAppointmentNotes(formData: FormData) {
+  const { supabase, membership } = await currentBusiness();
+  if (!membership || !["owner", "admin", "staff"].includes(membership.role)) throw new Error("Not authorized.");
+  const id = String(formData.get("id") || "");
+  const notes = String(formData.get("notes") || "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid appointment.");
+  if (notes.length > 1000) throw new Error("Notes must be 1,000 characters or fewer.");
+  const { data, error } = await supabase.from("appointments")
+    .update({ notes: notes || null })
+    .eq("id", id)
+    .eq("business_id", membership.business_id)
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Appointment not found or you do not have access.");
+  revalidatePath("/dashboard");
+}
+
+export async function rescheduleAppointment(formData: FormData) {
+  const { supabase, membership } = await currentBusiness();
+  if (!membership || !["owner", "admin", "staff"].includes(membership.role)) throw new Error("Not authorized.");
+  const id = String(formData.get("id") || "");
+  const date = String(formData.get("date") || "");
+  const timeInput = String(formData.get("time") || "");
+  const time = parseTime12(timeInput) || (/^\\d{2}:\\d{2}$/.test(timeInput) ? timeInput : "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) bookingError("Invalid appointment.");
+  if (!time || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) bookingError("Choose a valid new appointment date and time.");
+
+  const [{ data: business }, { data: appointment }] = await Promise.all([
+    supabase.from("businesses").select("timezone").eq("id", membership.business_id).single(),
+    supabase.from("appointments").select("id,service_id,status").eq("id", id).eq("business_id", membership.business_id).maybeSingle()
+  ]);
+  if (!business || !appointment || !["pending", "confirmed"].includes(appointment.status)) {
+    bookingError("Only active appointments in this clinic can be rescheduled.");
+  }
+  const startsAt = localDateTimeToIso(date, time, business.timezone);
+  if (!startsAt || new Date(startsAt).getTime() <= Date.now()) bookingError("Choose a valid future appointment time.");
+
+  const [year, month, day] = date.split("-").map(Number);
+  const dateCheck = new Date(Date.UTC(year, month - 1, day));
+  if (dateCheck.getUTCFullYear() !== year || dateCheck.getUTCMonth() + 1 !== month || dateCheck.getUTCDate() !== day) {
+    bookingError("Choose a valid appointment date.");
+  }
+  const localToday = localDateInTimeZone(new Date(), business.timezone);
+  const [todayYear, todayMonth, todayDay] = localToday.split("-").map(Number);
+  const maxDate = new Date(Date.UTC(todayYear, todayMonth - 1, todayDay));
+  maxDate.setUTCDate(maxDate.getUTCDate() + 365);
+  const maxDateValue = [maxDate.getUTCFullYear(), String(maxDate.getUTCMonth() + 1).padStart(2, "0"), String(maxDate.getUTCDate()).padStart(2, "0")].join("-");
+  if (date < localToday || date > maxDateValue) bookingError("Appointments can be rescheduled up to 365 days in advance.");
+
+  const [{ data: service }, { data: hours }] = await Promise.all([
+    supabase.from("services").select("duration_minutes").eq("id", appointment.service_id).eq("business_id", membership.business_id).eq("is_active", true).single(),
+    supabase.from("business_hours").select("day_of_week,opens_at,closes_at,is_closed").eq("business_id", membership.business_id)
+  ]);
+  if (!service) bookingError("The appointment service is no longer active.");
+  const dayHours = (hours || []).find((item) => item.day_of_week === dateCheck.getUTCDay());
+  if (!dayHours || dayHours.is_closed || !dayHours.opens_at || !dayHours.closes_at) bookingError("The clinic is closed on the selected date.");
+  const [openHour, openMinute] = dayHours.opens_at.slice(0, 5).split(":").map(Number);
+  const [closeHour, closeMinute] = dayHours.closes_at.slice(0, 5).split(":").map(Number);
+  const [startHour, startMinute] = time.split(":").map(Number);
+  const openingMinutes = openHour * 60 + openMinute;
+  const startMinutes = startHour * 60 + startMinute;
+  const endMinutes = startMinutes + service.duration_minutes;
+  if ((startMinutes - openingMinutes) % 15 !== 0 || startMinutes < openingMinutes || endMinutes > closeHour * 60 + closeMinute) {
+    bookingError("Choose a valid 15-minute slot within clinic hours.");
+  }
+
+  const { data, error } = await supabase.rpc("reschedule_booking", {
+    p_business_id: membership.business_id,
+    p_appointment_id: id,
+    p_new_starts_at: startsAt
+  });
+  if (error || !data || typeof data !== "object" || !("booking_reference" in data)) {
+    const message = error?.message || "The appointment could not be rescheduled.";
+    if (/slot has just been booked|conflicting booking|outside business hours|future|active appointment/i.test(message)) bookingError(message);
+    bookingError("The appointment could not be rescheduled. Please try another time.");
+  }
+  revalidatePath("/dashboard");
+  redirect("/dashboard?rescheduled=" + encodeURIComponent(String((data as { booking_reference: string }).booking_reference)));
+}
+
 
 
 export async function getAvailableSlots(date: string, serviceId: string): Promise<{ slots: string[]; message: string }> {
