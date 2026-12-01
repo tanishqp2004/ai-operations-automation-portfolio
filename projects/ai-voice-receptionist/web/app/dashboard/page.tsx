@@ -49,8 +49,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     supabase.from("businesses").select("id,name,slug,timezone,phone,email,address,created_by").eq("id",businessId).single(),
     supabase.from("services").select("id,name,duration_minutes,price,is_active").eq("business_id",businessId).order("name"),
     supabase.from("business_hours").select("day_of_week,opens_at,closes_at,is_closed").eq("business_id",businessId).order("day_of_week"),
-    supabase.from("appointments").select("id,booking_reference,starts_at,ends_at,status,customers(full_name,phone),services(name)").eq("business_id",businessId).gte("starts_at",nowIso).in("status",["pending","confirmed","cancelled","completed","no_show"]).order("starts_at",{ascending:true}).limit(20),
-    supabase.from("appointments").select("id,booking_reference,starts_at,ends_at,status,customers(full_name,phone),services(name)").eq("business_id",businessId).lt("starts_at",nowIso).order("starts_at",{ascending:false}).limit(20),
+    supabase.from("appointments").select("id,service_id,booking_reference,starts_at,ends_at,status,notes,customers(full_name,phone),services(name)").eq("business_id",businessId).gte("starts_at",nowIso).in("status",["pending","confirmed","cancelled","completed","no_show"]).order("starts_at",{ascending:true}).limit(20),
+    supabase.from("appointments").select("id,service_id,booking_reference,starts_at,ends_at,status,notes,customers(full_name,phone),services(name)").eq("business_id",businessId).lt("starts_at",nowIso).order("starts_at",{ascending:false}).limit(20),
     supabase.from("appointments").select("id",{count:"exact",head:true}).eq("business_id",businessId).gte("starts_at",new Date().toISOString()).in("status",["pending","confirmed"])
   ]);
   if (!business) redirect("/dashboard?error=Could+not+load+clinic");
@@ -73,6 +73,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     <CreateClinicForm action={createBusiness} requestKey={randomBytes(16).toString("hex")}/>
   </details>
   {q.booked&&<p className="notice" role="status">Appointment booked successfully. Reference: <strong>{q.booked}</strong></p>}
+  {q.rescheduled&&<p className="notice" role="status">Appointment rescheduled successfully. Reference: <strong>{q.rescheduled}</strong></p>}
   <section className="grid"><div className="card"><div className="label">Upcoming appointments</div><div className="stat">{upcoming}</div><div className="label">Scheduled from today</div></div><div className="card"><div className="label">Active services</div><div className="stat">{(services||[]).filter((s:any)=>s.is_active).length}</div><div className="label">Treatments offered</div></div><div className="card"><div className="label">Clinic timezone</div><div className="stat" style={{fontSize:20,marginTop:17}}>{business.timezone}</div><div className="label">Appointment scheduling zone</div></div></section>
   <AppointmentsManager upcoming={(upcomingAppointments||[]) as any[]} recent={(recentAppointments||[]) as any[]} timezone={business.timezone}/>
   <section className="section card"><div className="sectionhead"><h2>Book an appointment</h2><span className="label">Staff booking</span></div><p className="muted">Appointments use {business.timezone}. Bookings are checked against clinic hours and existing appointments.</p>{(services||[]).filter((s:any)=>s.is_active).length===0?<p className="notice">Add an active service before creating an appointment.</p>:<AppointmentForm services={(services||[]).filter((s:any)=>s.is_active)} today={today} timezone={business.timezone} idempotencyKey={randomBytes(16).toString("hex")}/ >}</section>
