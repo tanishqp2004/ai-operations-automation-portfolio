@@ -112,8 +112,8 @@ export default function AppointmentsManager({
                       <form action={saveAppointmentNotes} style={{marginTop:10}}>
                         <input type="hidden" name="id" value={appointment.id}/>
                         <div className="field">
-                          <label>Appointment notes</label>
-                          <textarea name="notes" rows={3} maxLength={1000} defaultValue={appointment.notes || ""} placeholder="Add relevant patient or visit notes (max 1,000 characters)"/>
+                          <label>Staff notes</label>
+                          <textarea name="notes" rows={3} maxLength={1000} defaultValue={appointment.notes || ""} placeholder="Add operational or visit-context notes (max 1,000 characters)"/>
                         </div>
                         <button className="btn secondary" style={{padding:"7px 9px"}}>Save notes</button>
                       </form>
