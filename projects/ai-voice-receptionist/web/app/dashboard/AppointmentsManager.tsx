@@ -1,16 +1,29 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { updateAppointment } from "./actions";
+import { rescheduleAppointment, saveAppointmentNotes, updateAppointment } from "./actions";
 
 type Appointment = {
   id: string;
+  service_id: string;
   booking_reference: string;
   starts_at: string;
   status: string;
+  notes: string | null;
   customers: { full_name: string; phone: string } | null;
   services: { name: string } | null;
 };
+
+function localDateTime(value: string, timezone: string) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(value)).map((part) => [part.type, part.value]));
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    time: `${parts.hour}:${parts.minute}`
+  };
+}
 
 export default function AppointmentsManager({
   upcoming,
@@ -72,28 +85,61 @@ export default function AppointmentsManager({
           <tbody>
             {filtered.length === 0 ? (
               <tr><td colSpan={6} className="muted">{source.length === 0 ? (view === "upcoming" ? "No upcoming appointments." : "No recent appointments.") : "No appointments match these filters."}</td></tr>
-            ) : filtered.map((appointment) => (
-              <tr key={appointment.id}>
-                <td>{appointment.customers?.full_name || "—"}<div className="muted">{appointment.customers?.phone || ""}</div></td>
-                <td>{appointment.services?.name || "—"}</td>
-                <td>{new Date(appointment.starts_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short",hour12:true,timeZone:timezone})}</td>
-                <td>{appointment.booking_reference}</td>
-                <td><span className="pill">{appointment.status.replace("_"," ")}</span></td>
-                <td>
-                  <form action={updateAppointment} style={{display:"flex",gap:5}}>
-                    <input type="hidden" name="id" value={appointment.id}/>
-                    <select name="status" defaultValue={appointment.status} aria-label={`Status for ${appointment.customers?.full_name || "appointment"}`} style={{border:"1px solid var(--line)",borderRadius:8,padding:6}}>
-                      <option value="pending">Pending</option>
-                      <option value="confirmed">Confirm</option>
-                      <option value="cancelled">Cancel</option>
-                      <option value="completed">Complete</option>
-                      <option value="no_show">No-show</option>
-                    </select>
-                    <button className="btn secondary" style={{padding:"7px 9px"}}>Save</button>
-                  </form>
-                </td>
-              </tr>
-            ))}
+            ) : filtered.map((appointment) => {
+              const current = localDateTime(appointment.starts_at, timezone);
+              const canReschedule = ["pending", "confirmed"].includes(appointment.status);
+              return (
+                <tr key={appointment.id}>
+                  <td>{appointment.customers?.full_name || "—"}<div className="muted">{appointment.customers?.phone || ""}</div></td>
+                  <td>{appointment.services?.name || "—"}</td>
+                  <td>{new Date(appointment.starts_at).toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short",hour12:true,timeZone:timezone})}</td>
+                  <td>{appointment.booking_reference}</td>
+                  <td><span className="pill">{appointment.status.replace("_"," ")}</span></td>
+                  <td>
+                    <form action={updateAppointment} style={{display:"flex",gap:5,marginBottom:8}}>
+                      <input type="hidden" name="id" value={appointment.id}/>
+                      <select name="status" defaultValue={appointment.status} aria-label={`Status for ${appointment.customers?.full_name || "appointment"}`} style={{border:"1px solid var(--line)",borderRadius:8,padding:6}}>
+                        <option value="pending">Pending</option>
+                        <option value="confirmed">Confirm</option>
+                        <option value="cancelled">Cancel</option>
+                        <option value="completed">Complete</option>
+                        <option value="no_show">No-show</option>
+                      </select>
+                      <button className="btn secondary" style={{padding:"7px 9px"}}>Save</button>
+                    </form>
+                    <details>
+                      <summary style={{cursor:"pointer",fontWeight:600}}>Manage details</summary>
+                      <form action={saveAppointmentNotes} style={{marginTop:10}}>
+                        <input type="hidden" name="id" value={appointment.id}/>
+                        <div className="field">
+                          <label>Appointment notes</label>
+                          <textarea name="notes" rows={3} maxLength={1000} defaultValue={appointment.notes || ""} placeholder="Add relevant patient or visit notes (max 1,000 characters)"/>
+                        </div>
+                        <button className="btn secondary" style={{padding:"7px 9px"}}>Save notes</button>
+                      </form>
+                      {canReschedule && (
+                        <form action={rescheduleAppointment} style={{marginTop:12,borderTop:"1px solid var(--line)",paddingTop:12}}>
+                          <input type="hidden" name="id" value={appointment.id}/>
+                          <strong>Reschedule appointment</strong>
+                          <div className="formgrid" style={{marginTop:8}}>
+                            <div className="field">
+                              <label>Date</label>
+                              <input name="date" type="date" min={new Date().toLocaleDateString("en-CA",{timeZone:timezone})} defaultValue={current.date} required/>
+                            </div>
+                            <div className="field">
+                              <label>Start time</label>
+                              <input name="time" type="time" defaultValue={current.time} required/>
+                            </div>
+                          </div>
+                          <p className="muted">The new time is checked against clinic hours and existing bookings before it is saved. Times use {timezone}.</p>
+                          <button className="btn secondary" style={{padding:"7px 9px"}}>Save new time</button>
+                        </form>
+                      )}
+                    </details>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
