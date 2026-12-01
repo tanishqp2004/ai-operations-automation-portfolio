@@ -47,7 +47,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   if (availableClinicsError) throw new Error(availableClinicsError.message);
   const nowIso = new Date().toISOString();
   const analyticsStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-  const analyticsRows: { starts_at: string; status: string; services: { name: string } | null }[] = [];
+  const analyticsRows: { starts_at: string; status: string; services: { name: string }[] | null }[] = [];
   let analyticsOffset = 0;
   while (true) {
     const { data: batch, error: analyticsError } = await supabase
