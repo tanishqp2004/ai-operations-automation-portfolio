@@ -21,9 +21,11 @@ export default function AnalyticsOverview({
   const cancelled = appointments.filter((item) => item.status === "cancelled").length;
   const noShows = appointments.filter((item) => item.status === "no_show").length;
   const active = appointments.filter((item) => ["pending", "confirmed"].includes(item.status)).length;
-  const completionRate = percent(completed, appointments.length);
+  const resolvedAppointments = completed + cancelled + noShows;
+  const attendedOrMissed = completed + noShows;
+  const completionRate = percent(completed, resolvedAppointments);
   const cancellationRate = percent(cancelled, appointments.length);
-  const noShowRate = percent(noShows, appointments.length);
+  const noShowRate = percent(noShows, attendedOrMissed);
 
   const dateKey = (date: Date) => new Intl.DateTimeFormat("en-CA", {
     timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit"
@@ -59,7 +61,7 @@ export default function AnalyticsOverview({
       </div>
       <div className="grid" style={{gridTemplateColumns:"repeat(4,minmax(0,1fr))"}}>
         <div className="card"><div className="label">Total appointments</div><div className="stat">{appointments.length}</div><div className="label">Scheduled in this period</div></div>
-        <div className="card"><div className="label">Completed</div><div className="stat">{completed}</div><div className="label">{completionRate}% of appointments</div></div>
+        <div className="card"><div className="label">Completion rate</div><div className="stat">{completionRate}%</div><div className="label">{completed} completed · resolved only</div></div>
         <div className="card"><div className="label">Cancellation rate</div><div className="stat">{cancellationRate}%</div><div className="label">{cancelled} cancelled</div></div>
         <div className="card"><div className="label">No-show rate</div><div className="stat">{noShowRate}%</div><div className="label">{noShows} marked as no-show</div></div>
       </div>
