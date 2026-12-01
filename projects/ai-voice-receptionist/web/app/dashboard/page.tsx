@@ -8,6 +8,7 @@ import AppointmentsManager from "./AppointmentsManager";
 import CreateClinicForm from "./CreateClinicForm";
 import DeleteClinicForm from "./DeleteClinicForm";
 import HoursEditor from "./HoursEditor";
+import AnalyticsOverview from "./AnalyticsOverview";
 import { signOut } from "@/app/auth/actions";
 import { cookies } from "next/headers";
 
@@ -45,6 +46,24 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     : { data: [], error: null };
   if (availableClinicsError) throw new Error(availableClinicsError.message);
   const nowIso = new Date().toISOString();
+  const analyticsStart = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const analyticsRows: { starts_at: string; status: string; services: { name: string } | null }[] = [];
+  let analyticsOffset = 0;
+  while (true) {
+    const { data: batch, error: analyticsError } = await supabase
+      .from("appointments")
+      .select("starts_at,status,services(name)")
+      .eq("business_id", businessId)
+      .gte("starts_at", analyticsStart)
+      .lte("starts_at", nowIso)
+      .order("starts_at", { ascending: true })
+      .range(analyticsOffset, analyticsOffset + 499);
+    if (analyticsError) throw new Error(analyticsError.message);
+    analyticsRows.push(...((batch || []) as typeof analyticsRows));
+    if (!batch || batch.length < 500) break;
+    analyticsOffset += 500;
+  }
+
   const [{data:business},{data:services},{data:hours},{data:upcomingAppointments},{data:recentAppointments},{count:upcomingCount}] = await Promise.all([
     supabase.from("businesses").select("id,name,slug,timezone,phone,email,address,created_by").eq("id",businessId).single(),
     supabase.from("services").select("id,name,duration_minutes,price,is_active").eq("business_id",businessId).order("name"),
@@ -75,6 +94,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   {q.booked&&<p className="notice" role="status">Appointment booked successfully. Reference: <strong>{q.booked}</strong></p>}
   {q.rescheduled&&<p className="notice" role="status">Appointment rescheduled successfully. Reference: <strong>{q.rescheduled}</strong></p>}
   <section className="grid"><div className="card"><div className="label">Upcoming appointments</div><div className="stat">{upcoming}</div><div className="label">Scheduled from today</div></div><div className="card"><div className="label">Active services</div><div className="stat">{(services||[]).filter((s:any)=>s.is_active).length}</div><div className="label">Treatments offered</div></div><div className="card"><div className="label">Clinic timezone</div><div className="stat" style={{fontSize:20,marginTop:17}}>{business.timezone}</div><div className="label">Appointment scheduling zone</div></div></section>
+  <AnalyticsOverview appointments={analyticsRows} timezone={business.timezone}/>
   <AppointmentsManager upcoming={(upcomingAppointments||[]) as any[]} recent={(recentAppointments||[]) as any[]} timezone={business.timezone}/>
   <section className="section card"><div className="sectionhead"><h2>Book an appointment</h2><span className="label">Staff booking</span></div><p className="muted">Appointments use {business.timezone}. Bookings are checked against clinic hours and existing appointments.</p>{(services||[]).filter((s:any)=>s.is_active).length===0?<p className="notice">Add an active service before creating an appointment.</p>:<AppointmentForm services={(services||[]).filter((s:any)=>s.is_active)} today={today} timezone={business.timezone} idempotencyKey={randomBytes(16).toString("hex")}/ >}</section>
   <section className="grid section" style={{gridTemplateColumns:"1fr 1fr"}}><div className="card"><div className="sectionhead"><h2>Services</h2><span className="label">{services?.length||0} total</span></div>{(services||[]).map((s:any)=><div key={s.id} style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:"1px solid var(--line)"}}><div><strong>{s.name}</strong><div className="muted">{s.duration_minutes} min · {s.price==null?"Price on request":"₹"+Number(s.price).toLocaleString("en-IN")}</div></div><span className="pill">{s.is_active?"Active":"Inactive"}</span></div>)}{services?.length===0&&<p className="muted">Add your first service below.</p>}<form action={addService} style={{marginTop:14}}><div className="field"><label>Service name</label><input name="name" placeholder="Dental consultation" required/></div><div className="formgrid"><div className="field"><label>Duration (minutes)</label><input name="duration" type="number" min="5" max="480" defaultValue="30" required/></div><div className="field"><label>Price (₹, optional)</label><input name="price" type="number" min="0" step="1" placeholder="Leave blank"/></div></div><button className="btn">Add service</button></form></div>
