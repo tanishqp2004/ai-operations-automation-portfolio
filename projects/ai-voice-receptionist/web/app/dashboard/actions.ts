@@ -347,9 +347,9 @@ export async function rescheduleAppointment(formData: FormData) {
   const id = String(formData.get("id") || "");
   const date = String(formData.get("date") || "");
   const timeInput = String(formData.get("time") || "");
-  const time = parseTime12(timeInput) || (/^\\d{2}:\\d{2}$/.test(timeInput) ? timeInput : "");
+  const time = parseTime12(timeInput) || (/^\d{2}:\d{2}$/.test(timeInput) ? timeInput : "");
   if (!/^[0-9a-f-]{36}$/i.test(id)) bookingError("Invalid appointment.");
-  if (!time || !/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) bookingError("Choose a valid new appointment date and time.");
+  if (!time || !/^\d{4}-\d{2}-\d{2}$/.test(date)) bookingError("Choose a valid new appointment date and time.");
 
   const [{ data: business }, { data: appointment }] = await Promise.all([
     supabase.from("businesses").select("timezone").eq("id", membership.business_id).single(),
